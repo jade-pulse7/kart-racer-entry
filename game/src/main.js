@@ -44,7 +44,7 @@ function startGame() {
   const beginRace = () => {
     world = createWorld(seed, { autopilot: false });
     state = 'racing';
-    input.takeUse();
+    input.clearEdges();
     setStatus('Get ready — 3, 2, 1, GO!');
   };
   const toTitle = () => {
@@ -64,9 +64,12 @@ function startGame() {
       return;
     }
     if (state === 'results') {
+      input.takeUse();
       if (input.takeStart()) toTitle();
       return;
     }
+    const useEdge = input.takeUse();
+    input.takeStart(); // Space/Enter both start and use: swallow the start edge while racing
     const ctrl = {
       throttle:
         (input.down('ArrowUp') || input.down('KeyW') ? 1 : 0) -
@@ -74,7 +77,7 @@ function startGame() {
       steer:
         (input.down('ArrowRight') || input.down('KeyD') ? 1 : 0) -
         (input.down('ArrowLeft') || input.down('KeyA') ? 1 : 0),
-      use: input.takeUse(),
+      use: useEdge,
     };
     stepWorld(world, dt, ctrl);
     if (world.state === 'results') {

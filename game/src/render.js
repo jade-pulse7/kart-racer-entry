@@ -961,8 +961,8 @@ function drawHud(ctx, R, w, time) {
 
   // ITEM SLOT
   const sx = 1160;
-  const sy = 596;
-  const ss = 98;
+  const sy = 590;
+  const ss = 96;
   txt(ctx, 'ITEM  ·  SPACE', sx + ss / 2, sy - 10, 13, 'rgba(180,200,255,0.9)', 'center', 800, 2);
   const flash = p.itemFlash > 0 ? p.itemFlash / 0.45 : 0;
   const itemCol = p.item ? ITEMS[p.item].color : 'rgba(110,140,220,0.6)';
