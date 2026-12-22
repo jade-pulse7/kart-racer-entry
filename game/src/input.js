@@ -1,53 +1,56 @@
-// Keyboard and pointer input. Held keys give a steering direction; one-shot presses (start or
-// restart, pause) are queued as bit flags and taken once by the loop, so a press between two
-// frames is never lost and never counted twice.
+// Keyboard input: arrows / WASD to drive, Space or Enter to use an item and to
+// start, R to restart. Edges (press events) are consumed once per frame.
 
-export const ACTION_CONFIRM = 1;
-export const ACTION_PAUSE = 2;
+const DRIVE_KEYS = new Set([
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+  'KeyW', 'KeyA', 'KeyS', 'KeyD',
+]);
 
-const LEFT = new Set(['ArrowLeft', 'KeyA']);
-const RIGHT = new Set(['ArrowRight', 'KeyD']);
-const CONFIRM = new Set(['Space', 'Enter']);
-const PAUSE = new Set(['KeyP', 'Escape']);
+export function createInput(target = window) {
+  const down = new Set();
+  const edges = { use: false, start: false, restart: false };
 
-export function createInput(target) {
-  let left = false;
-  let right = false;
-  let actions = 0;
+  const onDown = (e) => {
+    const c = e.code;
+    if (DRIVE_KEYS.has(c) || c === 'Space') e.preventDefault();
+    if (e.repeat) return;
+    down.add(c);
+    if (c === 'Space' || c === 'Enter' || c === 'NumpadEnter') {
+      edges.use = true;
+      edges.start = true;
+    }
+    if (c === 'KeyR') edges.restart = true;
+  };
+  const onUp = (e) => {
+    down.delete(e.code);
+  };
+  const onBlur = () => {
+    down.clear();
+  };
 
-  window.addEventListener('keydown', (event) => {
-    if (LEFT.has(event.code)) left = true;
-    else if (RIGHT.has(event.code)) right = true;
-    else if (CONFIRM.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_CONFIRM;
-    } else if (PAUSE.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_PAUSE;
-    } else return;
-    event.preventDefault();
-  });
-  window.addEventListener('keyup', (event) => {
-    if (LEFT.has(event.code)) left = false;
-    else if (RIGHT.has(event.code)) right = false;
-  });
-  // A key released while the tab is hidden never sends keyup: let go of everything on blur.
-  window.addEventListener('blur', () => {
-    left = false;
-    right = false;
-  });
-  target.addEventListener('pointerdown', () => {
-    actions |= ACTION_CONFIRM;
-  });
+  target.addEventListener('keydown', onDown, { passive: false });
+  target.addEventListener('keyup', onUp);
+  target.addEventListener('blur', onBlur);
 
   return {
-    /** -1 for left, 1 for right, 0 for neither or both. */
-    direction() {
-      return (right ? 1 : 0) - (left ? 1 : 0);
+    down: (code) => down.has(code),
+    takeUse() {
+      const v = edges.use;
+      edges.use = false;
+      return v;
     },
-    /** The one-shot presses since the last call, as ACTION_* flags. */
-    takeActions() {
-      const taken = actions;
-      actions = 0;
-      return taken;
+    takeStart() {
+      const v = edges.start;
+      edges.start = false;
+      return v;
+    },
+    takeRestart() {
+      const v = edges.restart;
+      edges.restart = false;
+      return v;
+    },
+    clearEdges() {
+      edges.use = edges.start = edges.restart = false;
     },
   };
 }

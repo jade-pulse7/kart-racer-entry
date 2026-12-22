@@ -1,79 +1,95 @@
-// The screenshot scenes behind ?shot=start|play|end. Each one plays the real rules forward from a
-// fresh world for a fixed number of steps, steered by a simple autopilot (look ahead each way the
-// paddle could move, keep clear of blocks, chase the lowest coin when that is safe), so the frame
-// is what a short game really looks like and the same seed always gives the same frame.
-import { FIELD, PLAYER, STEP } from './config.js';
-import { EVENT_OVER, KIND_BLOCK } from './world.js';
-import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
+// Deterministic screenshot scenes: run the REAL simulation forward with the
+// built-in autopilot for a fixed number of seconds, then hand one frame to the
+// renderer. Same seed + same shot  ->  identical pixels.
 
-const START_SECONDS = 5;
-const PLAY_SECONDS = 26;
-const END_LIMIT_SECONDS = 600;
-/**
- * How far ahead, in seconds, the autopilot checks each way it could move: the play scene's pilot
- * looks well ahead and keeps all its lives; the end scene's looks only a moment ahead, so it is
- * caught out once the blocks speed up, as a hurried player is.
- */
-const HORIZON_PLAY = 0.7;
-const HORIZON_END = 0.25;
-const SAMPLE = 1 / 30;
-const DIRECTIONS = [0, -1, 1];
-/** Extra room, each side, it keeps between the paddle and a block. */
-const MARGIN = 10;
+import { createWorld, stepWorld } from './world.js';
+import { CFG } from './config.js';
 
-/** Seconds until moving in `direction` (-1, 0, 1) runs the paddle into a block; Infinity when it never does. */
-function timeToHit(state, direction, horizon) {
-  const player = state.player;
-  for (let t = SAMPLE; t <= horizon; t += SAMPLE) {
-    const x = Math.min(FIELD.width - player.width, Math.max(0, player.x + direction * PLAYER.speed * t));
-    for (let index = 0; index < state.items.length; index += 1) {
-      const item = state.items[index];
-      if (!item.active || item.kind !== KIND_BLOCK) continue;
-      const y = item.y + item.speed * t;
-      if (y + item.height > player.y && y < player.y + player.height && item.x < x + player.width + MARGIN && item.x + item.width > x - MARGIN) return t;
-    }
-  }
-  return Infinity;
+const DT = 1 / 60;
+
+function toRacing(w) {
+  w.state = 'racing';
+  w.countdown = 0;
+  return w;
 }
 
-/** Of the safe ways to move, the one toward the lowest coin (or the centre); else the one that is hit last. */
-function autopilot(state, horizon) {
-  const player = state.player;
-  let coin = null;
-  for (let index = 0; index < state.items.length; index += 1) {
-    const item = state.items[index];
-    if (item.active && item.kind !== KIND_BLOCK && (coin === null || item.y > coin.y)) coin = item;
-  }
-  const target = coin === null ? FIELD.width / 2 : coin.x + coin.width / 2;
-  const centre = player.x + player.width / 2;
-  const wanted = target > centre + 8 ? 1 : target < centre - 8 ? -1 : 0;
-  let best = wanted;
-  let bestTime = timeToHit(state, wanted, horizon);
-  for (let index = 0; index < DIRECTIONS.length && bestTime !== Infinity; index += 1) {
-    const time = timeToHit(state, DIRECTIONS[index], horizon);
-    if (time > bestTime) {
-      bestTime = time;
-      best = DIRECTIONS[index];
+function minPairDist(w) {
+  let best = Infinity;
+  for (let i = 0; i < w.karts.length; i++) {
+    for (let j = i + 1; j < w.karts.length; j++) {
+      const a = w.karts[i];
+      const b = w.karts[j];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d < best) best = d;
     }
   }
   return best;
 }
 
-/**
- * Set `world` to the named scene (start, play or end; any other name is start) and return the
- * screen to draw over it and the best score to show.
- */
-export function stageShot(name, world) {
-  world.reset();
-  if (name !== 'play' && name !== 'end') {
-    for (let index = 0; index < START_SECONDS / STEP; index += 1) world.step(STEP, 0, true);
-    return { screen: SCREEN_TITLE, best: 0 };
+export function simulateShot(kind, seed) {
+  // ---- title screen over the circuit (karts on the grid) --------------------
+  if (kind === 'start') {
+    const w = createWorld(seed, { autopilot: true });
+    w.time = 0.4;
+    w.countdown = CFG.COUNTDOWN - 0.4;
+    return { world: w, view: { screen: 'title', time: 0.72 } };
   }
-  const limit = name === 'end' ? END_LIMIT_SECONDS : PLAY_SECONDS;
-  const horizon = name === 'end' ? HORIZON_END : HORIZON_PLAY;
-  for (let index = 0; index < limit / STEP; index += 1) {
-    if (world.step(STEP, autopilot(world.state, horizon), false) & EVENT_OVER) break;
+
+  // ---- mid-race, ~12 s in, player boosting ------------------------------------
+  if (kind === 'play') {
+    const w = toRacing(createWorld(seed, { autopilot: true }));
+    let steps = 0;
+    while (w.raceTime < 12 && w.state === 'racing' && steps < 3000) {
+      stepWorld(w, DT, null);
+      steps++;
+    }
+    let extra = 0;
+    while (extra < 600 && w.state === 'racing' && !(w.player.boostTime > 0.35)) {
+      stepWorld(w, DT, null);
+      extra++;
+    }
+    return { world: w, view: { screen: w.state === 'results' ? 'results' : 'race', time: w.time, extra } };
   }
-  const over = world.state.lives === 0;
-  return { screen: over ? SCREEN_OVER : SCREEN_PLAY, best: world.state.score };
+
+  // ---- ~25 s in: pack close together, an item just used, banana on track -------
+  if (kind === 'item') {
+    const w = toRacing(createWorld(seed, { autopilot: true }));
+    let steps = 0;
+    while (w.raceTime < 25 && w.state === 'racing' && steps < 4000) {
+      stepWorld(w, DT, null);
+      steps++;
+    }
+    let extra = 0;
+    while (extra < 2400 && w.state === 'racing') {
+      const since = w.time - w.lastUse;
+      const close = minPairDist(w) < 150;
+      if (since >= 0 && since < 0.42 && w.bananas.length > 0 && close) break;
+      stepWorld(w, DT, null);
+      extra++;
+    }
+    return { world: w, view: { screen: w.state === 'results' ? 'results' : 'race', time: w.time, extra } };
+  }
+
+  // ---- results screen, three laps simulated at dt = 1/30 -------------------------
+  if (kind === 'end') {
+    const w = toRacing(createWorld(seed, { autopilot: true }));
+    const dt = 1 / 30;
+    let steps = 0;
+    while (w.state !== 'results' && steps < 6000) {
+      stepWorld(w, dt, null);
+      steps++;
+    }
+    return { world: w, view: { screen: 'results', time: w.time, extra: steps } };
+  }
+
+  // unknown shot name: fall back to a plain race frame
+  const w = toRacing(createWorld(seed, { autopilot: true }));
+  for (let i = 0; i < 300 && w.state === 'racing'; i++) stepWorld(w, DT, null);
+  return { world: w, view: { screen: w.state === 'results' ? 'results' : 'race', time: w.time } };
+}
+
+export function runShot(kind, seed, renderer) {
+  const { world, view } = simulateShot(kind, seed);
+  renderer.draw(world, view);
+  return { world, view };
 }
