@@ -51,21 +51,27 @@ export function simulateShot(kind, seed) {
     return { world: w, view: { screen: w.state === 'results' ? 'results' : 'race', time: w.time, extra } };
   }
 
-  // ---- ~25 s in: pack close together, an item just used, banana on track -------
+  // ---- ~20-25 s in: pack close together, the player firing TURBO, bananas on track ----
   if (kind === 'item') {
     const w = toRacing(createWorld(seed, { autopilot: true }));
     let steps = 0;
-    while (w.raceTime < 25 && w.state === 'racing' && steps < 4000) {
+    while (w.raceTime < 20 && w.state === 'racing' && steps < 4000) {
       stepWorld(w, DT, null);
       steps++;
     }
     let extra = 0;
-    while (extra < 2400 && w.state === 'racing') {
+    let relaxed = false;
+    while (extra < 3600 && w.state === 'racing') {
+      const sinceP = w.time - w.player.lastUse;
       const since = w.time - w.lastUse;
       const close = minPairDist(w) < 150;
-      if (since >= 0 && since < 0.42 && w.bananas.length > 0 && close) break;
+      const strict = sinceP >= 0 && sinceP < 0.55 && w.player.boostTime > 1.2 && w.bananas.length > 0 && close;
+      const loose = since >= 0 && since < 0.42 && w.bananas.length > 0 && close;
+      if (strict) break;
+      if (!relaxed && loose && extra > 1200) break;
       stepWorld(w, DT, null);
       extra++;
+      if (extra === 1200) relaxed = true;
     }
     return { world: w, view: { screen: w.state === 'results' ? 'results' : 'race', time: w.time, extra } };
   }

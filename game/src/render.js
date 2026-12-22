@@ -963,7 +963,7 @@ function drawHud(ctx, R, w, time) {
   const sx = 1160;
   const sy = 590;
   const ss = 96;
-  txt(ctx, 'ITEM  ·  SPACE', sx + ss / 2, sy - 10, 13, 'rgba(180,200,255,0.9)', 'center', 800, 2);
+  txt(ctx, 'ITEM  ·  SPACE', sx + ss / 2, sy - 10, 12, 'rgba(180,200,255,0.9)', 'center', 800, 2);
   const flash = p.itemFlash > 0 ? p.itemFlash / 0.45 : 0;
   const itemCol = p.item ? ITEMS[p.item].color : 'rgba(110,140,220,0.6)';
   ctx.save();
@@ -1188,14 +1188,14 @@ function drawTitle(ctx, R, w, time) {
   const t = R.track;
   // dim the live circuit behind
   const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, 'rgba(5,6,24,0.84)');
-  g.addColorStop(0.5, 'rgba(6,8,30,0.68)');
-  g.addColorStop(1, 'rgba(4,5,18,0.90)');
+  g.addColorStop(0, 'rgba(5,6,24,0.76)');
+  g.addColorStop(0.5, 'rgba(6,8,30,0.56)');
+  g.addColorStop(1, 'rgba(4,5,18,0.82)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
-  const vg = ctx.createRadialGradient(640, 330, 200, 640, 360, 800);
+  const vg = ctx.createRadialGradient(640, 330, 220, 640, 360, 800);
   vg.addColorStop(0, 'rgba(0,0,0,0)');
-  vg.addColorStop(1, 'rgba(0,0,0,0.6)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.5)');
   ctx.fillStyle = vg;
   ctx.fillRect(0, 0, W, H);
 
